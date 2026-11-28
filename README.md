@@ -9,6 +9,28 @@ Elle intègre dans Home Assistant plusieurs éléments:
 * des capteurs comptants les jours passés et futurs de chaque couleurs
 * des capteurs permettant de connaître la date et l'heure (et donc le temps restant) du prochain changement de couleur mais aussi du cycle en cours
 * des capteurs liés aux heures creuses pour faciliter les automatisations
+* des capteurs indiquant combien de jours rouges sont encore possibles et encore obligatoires d'ici la fin du mois (voir ci-dessous)
+
+### Plafonds mensuels des jours rouges
+
+Depuis le 1er novembre 2026 ([délibération CRE n°2026-189](https://www.cre.fr/fileadmin/Documents/Deliberations/2026/261021_2026-189_algorithme_de_tirage_jours_Tempo.pdf)), RTE tire les jours rouges avec la méthode des jours de pointe (PP) du mécanisme de capacité. Le nombre **cumulé** de jours rouges à la fin de chaque mois doit rester dans un tunnel :
+
+| Fin du mois | Min | Courbe guide | Max |
+|-------------|-----|--------------|-----|
+| Novembre    | 0   | 1            | 3   |
+| Décembre    | 6   | 6            | 6   |
+| Janvier     | 13  | 16           | 19  |
+| Février     | 20  | 21           | 22  |
+| Mars        | 22  | 22           | 22  |
+
+Les 24 et 31 décembre ne peuvent plus être rouges (en plus des week-ends et jours fériés).
+
+Deux capteurs en découlent :
+
+* `Mois Jours Rouge encore possibles` : nombre maximum de jours rouges pouvant encore être tirés ce mois-ci (borne max moins les rouges déjà placés, limitée au nombre de jours éligibles restants dans le mois).
+* `Mois Jours Rouge encore obligatoires` : nombre minimum de jours rouges devant encore être tirés ce mois-ci pour respecter la borne min.
+
+Leurs attributs exposent la fin du mois, les bornes cumulées, la courbe guide, le cumul de jours rouges déjà placés et le nombre de jours éligibles restants. En dehors de la période novembre-mars, ils valent `0`.
 
 ### Exemples
 
