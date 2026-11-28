@@ -69,3 +69,20 @@ CYCLE_START_DAY = 1
 CONFIRM_HOUR = 10
 CONFIRM_MIN = 40
 CONFIRM_CHECK = 11
+
+# Red days monthly tunnel (CRE deliberation n°2026-189 of 2026-10-21, figure 1)
+# Since 2026-11-01, red days are selected with the capacity mechanism peak day (PP)
+# method: the cumulative number of red days at the end of each month must stay
+# within [min, max]. The guide curve is the target RTE aims for (not a bound).
+# https://www.cre.fr/fileadmin/Documents/Deliberations/2026/261021_2026-189_algorithme_de_tirage_jours_Tempo.pdf
+RED_DAYS_TUNNEL_START_YEAR = 2026  # first cycle (2026-2027) using the tunnel
+RED_DAYS_TUNNEL = {
+    # month: (cumulative min, guide curve, cumulative max) at end of month
+    11: (0, 1, 3),
+    12: (6, 6, 6),
+    1: (13, 16, 19),
+    2: (20, 21, 22),
+    3: (22, 22, 22),
+}
+# Days that can never be red (in addition to week-ends and national holidays)
+RED_DAYS_EXCLUDED = ((12, 24), (12, 31))  # (month, day)

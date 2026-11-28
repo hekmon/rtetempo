@@ -39,6 +39,7 @@ from .const import (
     TOTAL_RED_DAYS,
     TOTAL_WHITE_DAYS,
 )
+from .red_days_tunnel import compute_tunnel_status
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -75,6 +76,8 @@ async def async_setup_entry(
         DaysUsed(config_entry.entry_id, api_worker, API_VALUE_BLUE),
         DaysUsed(config_entry.entry_id, api_worker, API_VALUE_WHITE),
         DaysUsed(config_entry.entry_id, api_worker, API_VALUE_RED),
+        RedDaysMonthTunnel(config_entry.entry_id, api_worker, False),
+        RedDaysMonthTunnel(config_entry.entry_id, api_worker, True),
         NextCycleTime(config_entry.entry_id),
         OffPeakChangeTime(config_entry.entry_id),
     ]
@@ -500,6 +503,71 @@ class DaysUsed(SensorEntity):
             self._attr_native_value = nb_red_days
         else:
             raise Exception(f"invalid color {self._color}")
+
+
+class RedDaysMonthTunnel(SensorEntity):
+    """Red days left in the current month according to the CRE monthly tunnel."""
+
+    # Generic properties
+    _attr_has_entity_name = True
+    _attr_attribution = API_ATTRIBUTION
+    # Sensor properties
+    _attr_native_unit_of_measurement = "j"
+
+    def __init__(self, config_id: str, api_worker: APIWorker, maximum: bool) -> None:
+        """Initialize the Red Days Month Tunnel Sensor."""
+        # Generic entity properties
+        if maximum:
+            self._attr_name = f"Mois Jours {SENSOR_COLOR_RED_NAME} encore possibles"
+            self._attr_unique_id = f"{DOMAIN}_{config_id}_month_red_days_max_left"
+            self._attr_icon = "mdi:calendar-alert"
+        else:
+            self._attr_name = f"Mois Jours {SENSOR_COLOR_RED_NAME} encore obligatoires"
+            self._attr_unique_id = f"{DOMAIN}_{config_id}_month_red_days_min_left"
+            self._attr_icon = "mdi:calendar-lock"
+        # Sensor entity properties
+        self._attr_native_value: int | None = None
+        self._attr_extra_state_attributes: dict = {}
+        # RTE Tempo Calendar entity properties
+        self._config_id = config_id
+        self._api_worker = api_worker
+        self._maximum = maximum
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return the device info."""
+        return DeviceInfo(
+            entry_type=DeviceEntryType.SERVICE,
+            identifiers={(DOMAIN, self._config_id)},
+            name=DEVICE_NAME,
+            manufacturer=DEVICE_MANUFACTURER,
+            model=DEVICE_MODEL,
+        )
+
+    @callback
+    def update(self) -> None:
+        """Update the value of the sensor from the thread object memory cache."""
+        localized_now = datetime.datetime.now(tz=FRANCE_TZ)
+        # The tempo day starts at HOUR_OF_CHANGE
+        if localized_now.hour < HOUR_OF_CHANGE:
+            localized_now -= datetime.timedelta(days=1)
+        status = compute_tunnel_status(
+            localized_now.date(), self._api_worker.get_regular_days()
+        )
+        if status is None:
+            # Outside of the red days period: no red day can be placed
+            self._attr_native_value = 0
+            self._attr_extra_state_attributes = {}
+            return
+        self._attr_native_value = status.max_left if self._maximum else status.min_left
+        self._attr_extra_state_attributes = {
+            "fin_du_mois": status.month_end.isoformat(),
+            "cumul_min_fin_du_mois": status.cumulative_min,
+            "cumul_courbe_guide_fin_du_mois": status.cumulative_guide,
+            "cumul_max_fin_du_mois": status.cumulative_max,
+            "cumul_jours_rouges_places": status.red_days_placed,
+            "jours_eligibles_restants": status.eligible_days_left,
+        }
 
 
 class NextCycleTime(SensorEntity):
