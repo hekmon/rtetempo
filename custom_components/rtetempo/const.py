@@ -41,6 +41,7 @@ API_TOKEN_ENDPOINT = f"https://{API_DOMAIN}/token/oauth"
 API_TEMPO_ENDPOINT = (
     f"https://{API_DOMAIN}/open_api/tempo_like_supply_contract/v1/tempo_like_calendars"
 )
+API_SIGNAL_ENDPOINT = f"https://{API_DOMAIN}/open_api/signal/v2/signals"
 API_REQ_TIMEOUT = 3
 API_DATE_FORMAT = "%Y-%m-%dT%H:%M:%S%z"
 API_KEY_ERROR = "error"
@@ -54,6 +55,9 @@ API_KEY_UPDATED = "updated_date"
 API_VALUE_RED = "RED"
 API_VALUE_WHITE = "WHITE"
 API_VALUE_BLUE = "BLUE"
+API_KEY_SIGNALS = "signals"
+API_KEY_TYPE = "type"
+API_VALUE_PP = "PP"
 API_ATTRIBUTION = "Données fournies par data.rte-france.com"
 USER_AGENT = "github.com/hekmon/rtetempo v1.6.0-beta1"
 
@@ -86,3 +90,12 @@ RED_DAYS_TUNNEL = {
 }
 # Days that can never be red (in addition to week-ends and national holidays)
 RED_DAYS_EXCLUDED = ((12, 24), (12, 31))  # (month, day)
+
+
+# PP (peak period) signal def
+#   Since November 2026 Tempo red days are PP days. RTE signals a PP day at
+#   D-2 12:00 or D-1 9:30, a non PP day at D-1 19:00 (exceptionally a PP day
+#   from D-3 19:00): poll a few minutes after each publication time.
+
+PP_CHECK_TIMES = ((9, 45), (12, 15), (19, 15))
+PP_DAYS_AHEAD = 4
