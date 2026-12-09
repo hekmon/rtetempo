@@ -22,19 +22,25 @@ from .const import (
     API_KEY_ERROR,
     API_KEY_ERROR_DESC,
     API_KEY_RESULTS,
+    API_KEY_SIGNALS,
     API_KEY_START,
+    API_KEY_TYPE,
     API_KEY_UPDATED,
     API_KEY_VALUE,
     API_KEY_VALUES,
     API_REQ_TIMEOUT,
+    API_SIGNAL_ENDPOINT,
     API_TEMPO_ENDPOINT,
     API_TOKEN_ENDPOINT,
     API_VALUE_BLUE,
+    API_VALUE_PP,
     CONFIRM_CHECK,
     CONFIRM_HOUR,
     CONFIRM_MIN,
     FRANCE_TZ,
     HOUR_OF_CHANGE,
+    PP_CHECK_TIMES,
+    PP_DAYS_AHEAD,
     USER_AGENT,
 )
 
@@ -50,7 +56,16 @@ class TempoDay(NamedTuple):
     Updated: datetime.datetime
 
 
+class PPDay(NamedTuple):
+    """Represents the PP (peak period) signal of a calendar day."""
+
+    Day: datetime.date
+    Value: bool
+    Updated: datetime.datetime
+
+
 # https://data.rte-france.com/documents/20182/224298/FR_GU_API_Tempo_Like_Supply_Contract_v01.02.pdf
+# https://data.rte-france.com/catalog/-/api/doc/user-guide/Signal/1.0 (Signal v2)
 
 
 class APIWorker(threading.Thread):
@@ -81,6 +96,10 @@ class APIWorker(threading.Thread):
         self._tempo_days_time: list[TempoDay] = []
         self._tempo_days_date: list[TempoDay] = []
         self.adjusted_days: bool = adjusted_days
+        # PP signal: None until fetched (the RTE application may not be
+        # subscribed to the Signal API, PP entities stay unavailable then)
+        self._pp_days: dict[datetime.date, PPDay] | None = None
+        self._pp_consecutive_failures = 0
         # Credentials the worker was built with: public read-only attributes
         # letting the config entry update listener detect credential changes
         self.client_id: str = client_id
@@ -107,32 +126,61 @@ class APIWorker(threading.Thread):
         """Get the tempo adjusted days."""
         return self._tempo_days_date
 
+    @property
+    def pp_signal_available(self) -> bool:
+        """Return True once the PP signal has been fetched."""
+        return self._pp_days is not None
+
+    def get_pp_day(self, day: datetime.date) -> PPDay | None:
+        """Get the PP signal of a day, None if not signaled yet."""
+        if self._pp_days is None:
+            return None
+        return self._pp_days.get(day)
+
     def run(self):
         """Execute thread payload."""
         _LOGGER.info("Starting thread")
+        # Tempo calendar and PP signal are polled on their own schedules
+        next_tempo_call = next_pp_call = datetime.datetime.now(FRANCE_TZ)
         stop = False
         while not stop:
+            localized_now = datetime.datetime.now(FRANCE_TZ)
+            retry_time = localized_now + datetime.timedelta(minutes=10)
             try:
-                localized_now = datetime.datetime.now(FRANCE_TZ)
                 # First auth
                 if self._oauth.token == {} and not self._get_access_token():
                     # Token fetch failed (already logged): skip API calls for
-                    # this cycle (fixed 10 minutes retry below)
-                    end = None
+                    # this cycle (fixed 10 minutes retry)
+                    next_tempo_call = max(next_tempo_call, retry_time)
+                    next_pp_call = max(next_pp_call, retry_time)
                 else:
-                    # Fetch data
-                    end = self._update_tempo_days(
-                        localized_now, start_before_days=364, end_after_days=2
-                    )
-                # Wait depending on last result fetched
-                wait_time = self._compute_wait_time(localized_now, end)
+                    if localized_now >= next_tempo_call:
+                        end = self._update_tempo_days(
+                            localized_now, start_before_days=364, end_after_days=2
+                        )
+                        # Wait depending on last result fetched
+                        next_tempo_call = localized_now + self._compute_wait_time(
+                            localized_now, end
+                        )
+                    if localized_now >= next_pp_call:
+                        if self._update_pp_days(localized_now):
+                            next_pp_call = compute_next_pp_call(localized_now)
+                        else:
+                            next_pp_call = retry_time
             except Exception:  # broad catch on purpose: the worker thread must not die
-                # Unexpected error during this cycle: treat as transient and retry
+                # Unexpected error during this cycle: treat as transient and
+                # retry the calls that were due
                 self._record_failure(
                     "Unexpected error during update cycle:\n%s", traceback.format_exc()
                 )
-                wait_time = datetime.timedelta(minutes=10)
-            stop = self._stopevent.wait(float(wait_time.seconds))
+                if next_tempo_call <= localized_now:
+                    next_tempo_call = retry_time
+                if next_pp_call <= localized_now:
+                    next_pp_call = retry_time
+            wait_time = min(next_tempo_call, next_pp_call) - datetime.datetime.now(
+                FRANCE_TZ
+            )
+            stop = self._stopevent.wait(max(wait_time.total_seconds(), 1.0))
         # stopping thread
         _LOGGER.info("Thread stopped")
 
@@ -325,8 +373,8 @@ class APIWorker(threading.Thread):
             return False
         return True
 
-    def _get_tempo_data(
-        self, start: datetime.datetime, end: datetime.datetime
+    def _get_api_data(
+        self, endpoint: str, start: datetime.datetime, end: datetime.datetime
     ) -> requests.Response:
         # prepare params
         start_str = start.strftime(API_DATE_FORMAT)
@@ -341,14 +389,14 @@ class APIWorker(threading.Thread):
         }
         _LOGGER.debug(
             "Calling %s with start_date as '%s' and end_date as '%s'",
-            API_TEMPO_ENDPOINT,
+            endpoint,
             start_str,
             end_str,
         )
         # fetch data
         try:
             return self._oauth.get(
-                API_TEMPO_ENDPOINT,
+                endpoint,
                 params=params,
                 timeout=API_REQ_TIMEOUT,
                 headers=headers,
@@ -356,7 +404,7 @@ class APIWorker(threading.Thread):
         except TokenExpiredError:
             self._get_access_token()
             return self._oauth.get(
-                API_TEMPO_ENDPOINT,
+                endpoint,
                 params=params,
                 timeout=API_REQ_TIMEOUT,
                 headers=headers,
@@ -374,7 +422,7 @@ class APIWorker(threading.Thread):
         end = localized_date + datetime.timedelta(days=end_after_days)
         # Get data
         try:
-            response = self._get_tempo_data(start, end)
+            response = self._get_api_data(API_TEMPO_ENDPOINT, start, end)
             handle_api_errors(response)
         except requests.exceptions.RequestException as requests_exception:
             # Transient: network-level failure, heals on retry
@@ -480,6 +528,90 @@ class APIWorker(threading.Thread):
                 tzinfo=FRANCE_TZ,
             )
         return None
+
+    def _record_pp_failure(self, message: str, *args) -> None:
+        """Log a transient PP signal failure: warning once per streak, then debug.
+
+        The PP signal is optional, its failures never raise errors and do not
+        interfere with the Tempo failure streak.
+        """
+        self._pp_consecutive_failures += 1
+        if self._pp_consecutive_failures == 1:
+            _LOGGER.warning(message, *args)
+        else:
+            _LOGGER.debug(message, *args)
+
+    def _update_pp_days(self, reftime: datetime.datetime) -> bool:
+        """Fetch the PP signal of the next days.
+
+        Return False on a transient failure (retry soon), True otherwise.
+        """
+        # nullify time but keep date and tz
+        start = datetime.datetime.combine(
+            reftime.date(), datetime.time(tzinfo=FRANCE_TZ)
+        )
+        end = start + datetime.timedelta(days=PP_DAYS_AHEAD)
+        try:
+            response = self._get_api_data(API_SIGNAL_ENDPOINT, start, end)
+            handle_api_errors(response)
+        except (requests.exceptions.RequestException, ServerError) as transient_error:
+            self._record_pp_failure("PP signal request failed: %s", transient_error)
+            return False
+        except BadRequest as http_error:
+            if http_error.code == 403:
+                # The RTE application is not subscribed to the Signal API
+                # (optional feature): tell it once per failure streak
+                log = _LOGGER.info if self._pp_consecutive_failures == 0 else _LOGGER.debug
+                log(
+                    "PP signal unavailable (HTTP 403): subscribe your RTE application "
+                    "to the 'Signal' API to get the PP sensors"
+                )
+                self._pp_consecutive_failures += 1
+                self._pp_days = None
+                return True
+            _LOGGER.error("PP signal request failed with HTTP error code: %s", http_error)
+            return True
+        except (OAuth2Error, UnexpectedError) as permanent_error:
+            _LOGGER.error("PP signal request failed: %s", permanent_error)
+            return True
+        try:
+            pp_days: dict[datetime.date, PPDay] = {}
+            for signal in response.json()[API_KEY_SIGNALS]:
+                if signal[API_KEY_TYPE] != API_VALUE_PP:
+                    continue
+                for value in signal[API_KEY_VALUES]:
+                    day = parse_rte_api_date(value[API_KEY_START])
+                    pp_days[day] = PPDay(
+                        Day=day,
+                        Value=bool(value[API_KEY_VALUE]),
+                        Updated=parse_rte_api_datetime(value[API_KEY_UPDATED]),
+                    )
+        except (requests.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+            self._record_pp_failure(
+                "Unexpected PP signal payload (%s): %s", repr(exc), response.text
+            )
+            return False
+        if self._pp_consecutive_failures > 0:
+            _LOGGER.info("PP signal available again")
+            self._pp_consecutive_failures = 0
+        self._pp_days = pp_days
+        return True
+
+
+def compute_next_pp_call(localized_now: datetime.datetime) -> datetime.datetime:
+    """Return the next PP signal check time (with up to 5 minutes of jitter)."""
+    for hour, minute in PP_CHECK_TIMES:
+        next_call = localized_now.replace(
+            hour=hour, minute=minute, second=0, microsecond=0
+        )
+        if next_call > localized_now:
+            break
+    else:
+        hour, minute = PP_CHECK_TIMES[0]
+        next_call = (localized_now + datetime.timedelta(days=1)).replace(
+            hour=hour, minute=minute, second=0, microsecond=0
+        )
+    return next_call + datetime.timedelta(seconds=random.randrange(300))
 
 
 def adjust_tempo_time(date: datetime.datetime) -> datetime.datetime:

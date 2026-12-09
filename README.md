@@ -9,6 +9,7 @@ Elle intègre dans Home Assistant plusieurs éléments:
 * des capteurs comptants les jours passés et futurs de chaque couleurs
 * des capteurs permettant de connaître la date et l'heure (et donc le temps restant) du prochain changement de couleur mais aussi du cycle en cours
 * des capteurs liés aux heures creuses pour faciliter les automatisations
+* des capteurs binaires du signal « jour PP » de demain et d'après-demain, qui annoncent les jours rouges jusqu'à deux jours à l'avance (optionnel, voir [Signal PP](#signal-pp-jours-rouges-à-j-2))
 
 ### Exemples
 
@@ -27,6 +28,7 @@ Voici comment faire :
 * [Créez un compte](https://data.rte-france.com/create_account) sur la plateforme.
 * Recherchez `Tempo Like Supply Contract` dans le catalogue d'API (présent dans la catégorie [Consommation](https://data.rte-france.com/catalog/consumption)) et cliquez sur `Découvrir l'API`.
 * Une fois sur [la page de l'API Tempo](https://data.rte-france.com/catalog/-/api/consumption/Tempo-Like-Supply-Contract/v1.1), sélectionnez `Abonnez-vous à l'API` et créez une application (ou sélectionnez une existante que vous utilisez déjà pour votre Home Assistant).
+* Optionnel : abonnez la même application à l'API [`Signal`](https://data.rte-france.com/catalog/-/api/market/Signal/v2.0) (catégorie Marché) pour obtenir les capteurs du signal PP.
 * Une fois l'application créée et l'API Tempo associée, récupérez les informations d'authentification de votre [application](https://data.rte-france.com/group/guest/apps): `ID Client` et `ID Secret`.
 
 ### Installation de l'intégration dans Home Assistant
@@ -46,6 +48,17 @@ Redémarrez votre Home Assistant.
 ### Configuration de l'intégration
 
 Une fois l'intégration installée, rendez-vous dans la page des intégrations d'home assistant et recherchez `RTE Tempo`. L'assistant d'installation vous demandera l'`ID Client` et l'`ID Secret` de votre application précédemment créée.
+
+## Signal PP (jours rouges à J-2)
+
+Depuis le 1er novembre 2026 ([délibération CRE n°2026-189](https://www.cre.fr/fileadmin/Documents/Deliberations/2026/261021_2026-189_algorithme_de_tirage_jours_Tempo.pdf)), les jours rouges Tempo sont les jours PP (périodes de pointe) du mécanisme de capacité, sauf alerte Ecowatt orange ou rouge déclenchée après 10h30 la veille. RTE [signale un jour PP](https://services-rte.fr/sites/services-rte/home/publique/visualisez-les-donnees-publiees/signaux-pp.html) dès J-2 à 12h quand sa prévision le permet, sinon à J-1 à 9h30 (un jour non PP à J-1 à 19h) : un jour avant la couleur Tempo.
+
+Si l'application RTE est abonnée à l'API `Signal`, deux capteurs binaires sont disponibles :
+
+* `Jour PP demain`
+* `Jour PP après-demain`
+
+Ils valent `on` (jour PP), `off` (jour non PP) ou `inconnu` tant que RTE n'a pas signalé le jour. Les attributs donnent la date concernée (jour calendaire) et la date de publication du signal. Sans abonnement, ils restent indisponibles et le reste de l'intégration fonctionne normalement.
 
 ## Exemples de cartes (lovelace)
 
