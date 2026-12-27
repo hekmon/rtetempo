@@ -9,7 +9,7 @@ Elle intègre dans Home Assistant plusieurs éléments:
 * des capteurs comptants les jours passés et futurs de chaque couleurs
 * des capteurs permettant de connaître la date et l'heure (et donc le temps restant) du prochain changement de couleur mais aussi du cycle en cours
 * des capteurs liés aux heures creuses pour faciliter les automatisations
-* des capteurs indiquant combien de jours rouges sont encore possibles et encore obligatoires d'ici la fin du mois (voir ci-dessous)
+* des capteurs indiquant combien de jours rouges (minimum et maximum) restent à annoncer d'ici la fin du mois (voir ci-dessous)
 
 ### Plafonds mensuels des jours rouges
 
@@ -27,12 +27,14 @@ Les 24 et 31 décembre ne peuvent plus être rouges (en plus des week-ends et jo
 
 Deux capteurs en découlent :
 
-* `Mois Jours Rouge encore possibles` : nombre maximum de jours rouges pouvant encore être tirés ce mois-ci (borne max moins les rouges déjà placés, limitée au nombre de jours éligibles restants dans le mois).
-* `Mois Jours Rouge encore obligatoires` : nombre minimum de jours rouges devant encore être tirés ce mois-ci pour respecter la borne min.
+* `Mois Jours Rouge restants (maximum)` : nombre maximum de jours rouges pouvant encore être tirés ce mois-ci (borne max moins les rouges déjà placés, limitée au nombre de jours éligibles restants dans le mois).
+* `Mois Jours Rouge restants (minimum)` : nombre minimum de jours rouges devant encore être tirés ce mois-ci pour respecter la borne min.
 
-Leurs attributs exposent la fin du mois, les bornes cumulées, la courbe guide, le cumul de jours rouges déjà placés et le nombre de jours éligibles restants. En dehors de la période novembre-mars, ils valent `0`. Tant que l'API RTE n'a renvoyé aucune donnée (par exemple au démarrage de Home Assistant), ils sont indisponibles.
+Ces deux valeurs forment une fourchette et **ne s'additionnent pas** : avec 7 au minimum et 13 au maximum, il reste entre 7 et 13 jours rouges à annoncer dans le mois. Un jour rouge déjà annoncé pour le lendemain n'est plus compté dans cette fourchette.
 
-« Encore obligatoires » peut dépasser « encore possibles » lorsque le minimum du mois ne peut plus être atteint faute de jours éligibles restants (par exemple le 30 décembre avec 4 jours rouges placés : 2 obligatoires, 0 possible).
+L'attribut `explication` résume la situation en une phrase (par exemple « Entre 7 et 13 jours rouges encore à annoncer d'ici le 31 janvier »). Les autres attributs exposent la fin du mois, les bornes cumulées, la courbe guide, le cumul de jours rouges déjà placés et le nombre de jours éligibles restants. En dehors de la période novembre-mars, ils valent `0`. Tant que l'API RTE n'a renvoyé aucune donnée (par exemple au démarrage de Home Assistant), ils sont indisponibles.
+
+Le minimum peut dépasser le maximum lorsque le minimum du mois ne peut plus être atteint faute de jours éligibles restants (par exemple le 30 décembre avec 4 jours rouges placés : minimum 2, maximum 0).
 
 ### Exemples
 

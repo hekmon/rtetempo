@@ -16,6 +16,15 @@ from .const import (
     RED_DAYS_TUNNEL_START_YEAR,
 )
 
+# Months the tunnel applies to, for the human readable explanation
+MONTH_NAMES = {
+    11: "novembre",
+    12: "décembre",
+    1: "janvier",
+    2: "février",
+    3: "mars",
+}
+
 
 class RedDaysTunnelStatus(NamedTuple):
     """Red days tunnel status for the current month."""
@@ -127,3 +136,33 @@ def compute_tunnel_status(
         min_left=min_left,
         max_left=max_left,
     )
+
+
+def _red_days(count: int) -> str:
+    return f"{count} jour rouge" if count == 1 else f"{count} jours rouges"
+
+
+def explain_tunnel_status(status: RedDaysTunnelStatus | None) -> str:
+    """Explain in french how to read the min and max values together.
+
+    They are the two bounds of a single range and must not be added up. Red days
+    already announced (including tomorrow) are not part of it.
+    """
+    if status is None:
+        return "Aucun jour rouge possible en dehors de la période novembre-mars"
+    low, high = status.min_left, status.max_left
+    until = f"d'ici le {status.month_end.day} {MONTH_NAMES[status.month_end.month]}"
+    if high == 0:
+        text = f"Plus aucun jour rouge possible {until}"
+    elif low == high:
+        text = f"Exactement {_red_days(high)} encore à annoncer {until}"
+    elif 0 < low < high:
+        text = f"Entre {low} et {_red_days(high)} encore à annoncer {until}"
+    else:
+        text = f"Au maximum {_red_days(high)} encore à annoncer {until}"
+    if low > high:
+        text += (
+            f" (le minimum de {status.cumulative_min} jours rouges cumulés"
+            " ne peut plus être atteint)"
+        )
+    return text

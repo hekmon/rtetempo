@@ -55,7 +55,7 @@ API_VALUE_RED = "RED"
 API_VALUE_WHITE = "WHITE"
 API_VALUE_BLUE = "BLUE"
 API_ATTRIBUTION = "Données fournies par data.rte-france.com"
-USER_AGENT = "github.com/hekmon/rtetempo v1.4.0-rc1"
+USER_AGENT = "github.com/hekmon/rtetempo v1.6.0-beta1"
 
 
 # Tempo def

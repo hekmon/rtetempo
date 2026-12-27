@@ -39,7 +39,7 @@ from .const import (
     TOTAL_RED_DAYS,
     TOTAL_WHITE_DAYS,
 )
-from .red_days_tunnel import compute_tunnel_status
+from .red_days_tunnel import compute_tunnel_status, explain_tunnel_status
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -532,11 +532,11 @@ class RedDaysMonthTunnel(SensorEntity):
         """Initialize the Red Days Month Tunnel Sensor."""
         # Generic entity properties
         if maximum:
-            self._attr_name = f"Mois Jours {SENSOR_COLOR_RED_NAME} encore possibles"
+            self._attr_name = f"Mois Jours {SENSOR_COLOR_RED_NAME} restants (maximum)"
             self._attr_unique_id = f"{DOMAIN}_{config_id}_month_red_days_max_left"
             self._attr_icon = "mdi:calendar-alert"
         else:
-            self._attr_name = f"Mois Jours {SENSOR_COLOR_RED_NAME} encore obligatoires"
+            self._attr_name = f"Mois Jours {SENSOR_COLOR_RED_NAME} restants (minimum)"
             self._attr_unique_id = f"{DOMAIN}_{config_id}_month_red_days_min_left"
             self._attr_icon = "mdi:calendar-lock"
         # Sensor entity properties
@@ -576,10 +576,13 @@ class RedDaysMonthTunnel(SensorEntity):
         if status is None:
             # Outside of the red days period: no red day can be placed
             self._attr_native_value = 0
-            self._attr_extra_state_attributes = {}
+            self._attr_extra_state_attributes = {
+                "explication": explain_tunnel_status(status)
+            }
             return
         self._attr_native_value = status.max_left if self._maximum else status.min_left
         self._attr_extra_state_attributes = {
+            "explication": explain_tunnel_status(status),
             "fin_du_mois": status.month_end.isoformat(),
             "cumul_min_fin_du_mois": status.cumulative_min,
             "cumul_courbe_guide_fin_du_mois": status.cumulative_guide,
