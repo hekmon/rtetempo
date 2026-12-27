@@ -361,6 +361,13 @@ class DaysLeft(SensorEntity):
     @callback
     def update(self) -> None:
         """Update the value of the sensor from the thread object memory cache."""
+        days = self._api_worker.get_regular_days()
+        if not days:
+            # No data from the RTE API yet: counting an empty list would report
+            # wrong values, so stay unavailable until data arrives
+            self._attr_available = False
+            return
+        self._attr_available = True
         # First compute the number of days this cycle has (handles leap year)
         localized_now = datetime.datetime.now(tz=FRANCE_TZ)
         if localized_now.month < CYCLE_START_MONTH:
@@ -388,7 +395,7 @@ class DaysLeft(SensorEntity):
         nb_blue_days = 0
         nb_white_days = 0
         nb_red_days = 0
-        for tempo_day in self._api_worker.get_regular_days():
+        for tempo_day in days:
             if tempo_day.Start >= cycle_end:
                 continue
             if tempo_day.Start < cycle_start:
@@ -457,6 +464,13 @@ class DaysUsed(SensorEntity):
     @callback
     def update(self) -> None:
         """Update the value of the sensor from the thread object memory cache."""
+        days = self._api_worker.get_regular_days()
+        if not days:
+            # No data from the RTE API yet: counting an empty list would report
+            # wrong values, so stay unavailable until data arrives
+            self._attr_available = False
+            return
+        self._attr_available = True
         # First compute the number of days this cycle has (handles leap year)
         localized_now = datetime.datetime.now(tz=FRANCE_TZ)
         if localized_now.month < CYCLE_START_MONTH:
@@ -481,7 +495,7 @@ class DaysUsed(SensorEntity):
         nb_blue_days = 0
         nb_white_days = 0
         nb_red_days = 0
-        for tempo_day in self._api_worker.get_regular_days():
+        for tempo_day in days:
             if tempo_day.Start >= cycle_end:
                 continue
             if tempo_day.Start < cycle_start:
