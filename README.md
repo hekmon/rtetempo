@@ -30,7 +30,9 @@ Deux capteurs en découlent :
 * `Mois Jours Rouge encore possibles` : nombre maximum de jours rouges pouvant encore être tirés ce mois-ci (borne max moins les rouges déjà placés, limitée au nombre de jours éligibles restants dans le mois).
 * `Mois Jours Rouge encore obligatoires` : nombre minimum de jours rouges devant encore être tirés ce mois-ci pour respecter la borne min.
 
-Leurs attributs exposent la fin du mois, les bornes cumulées, la courbe guide, le cumul de jours rouges déjà placés et le nombre de jours éligibles restants. En dehors de la période novembre-mars, ils valent `0`.
+Leurs attributs exposent la fin du mois, les bornes cumulées, la courbe guide, le cumul de jours rouges déjà placés et le nombre de jours éligibles restants. En dehors de la période novembre-mars, ils valent `0`. Tant que l'API RTE n'a renvoyé aucune donnée (par exemple au démarrage de Home Assistant), ils sont indisponibles.
+
+« Encore obligatoires » peut dépasser « encore possibles » lorsque le minimum du mois ne peut plus être atteint faute de jours éligibles restants (par exemple le 30 décembre avec 4 jours rouges placés : 2 obligatoires, 0 possible).
 
 ### Exemples
 

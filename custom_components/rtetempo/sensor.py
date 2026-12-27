@@ -551,9 +551,14 @@ class RedDaysMonthTunnel(SensorEntity):
         # The tempo day starts at HOUR_OF_CHANGE
         if localized_now.hour < HOUR_OF_CHANGE:
             localized_now -= datetime.timedelta(days=1)
-        status = compute_tunnel_status(
-            localized_now.date(), self._api_worker.get_regular_days()
-        )
+        days = self._api_worker.get_regular_days()
+        if not days:
+            # No data from the RTE API yet: computing with an empty list would
+            # report no red day placed, so stay unavailable until data arrives
+            self._attr_available = False
+            return
+        self._attr_available = True
+        status = compute_tunnel_status(localized_now.date(), days)
         if status is None:
             # Outside of the red days period: no red day can be placed
             self._attr_native_value = 0
