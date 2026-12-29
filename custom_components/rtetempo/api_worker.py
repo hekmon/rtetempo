@@ -484,7 +484,11 @@ class APIWorker(threading.Thread):
 
 def adjust_tempo_time(date: datetime.datetime) -> datetime.datetime:
     """RTE API give midnight to midnight date time while it actually goes from 6 to 6 AM."""
-    return date + datetime.timedelta(hours=HOUR_OF_CHANGE)
+    # Build the wall clock time explicitly: adding 6 hours to a fixed UTC offset
+    # datetime gives 7 AM or 5 AM local time on daylight saving time change days
+    return datetime.datetime.combine(
+        date.date(), datetime.time(hour=HOUR_OF_CHANGE), tzinfo=FRANCE_TZ
+    )
 
 
 def parse_rte_api_datetime(date: str) -> datetime.datetime:
